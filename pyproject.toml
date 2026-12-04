@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spacomposer"
+version = "0.1.0"
+description = "Composable scientific planning for spatial and temporal omics"
+requires-python = ">=3.11"
+dependencies = ["openai>=1.0"]
+
+[project.scripts]
+spacomposer = "spacomposer.cli:main"
+spacomposer-refine = "spacomposer.refine_cli:main"
+spacomposer-report = "spacomposer.report_cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+spacomposer = ["data/analysis_units.jsonl", "data/skills/*/SKILL.md"]
