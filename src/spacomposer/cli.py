@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
         model=OpenAIModel(model_name),
         default_budget=ExecutionBudget(timeout_seconds=args.timeout),
         thinking_budget=AgentBudget(
-            max_steps=16, max_tool_calls=1, timeout_seconds=args.timeout,
+            max_steps=20, max_tool_calls=1, timeout_seconds=args.timeout,
             max_context_chars=120_000,
         ),
     )

@@ -1,15 +1,7 @@
 """Skill 包：渐进式披露的领域知识层（Anthropic Agent Skills 模式的轻量实现）。
 
-设计动机：toolset 告诉 agent"有哪些工具"，skill 告诉 agent"这类任务怎么做"——
-领域知识、推荐流程、常见坑、输出契约。工具会不断增加，而 skill 是可沉淀、
-可审计的文本资产（Planner/Analyst/Critic 的结论都可以回写成 skill）。
-
-三层渐进披露：
-1. 目录：``render_skill_catalog()`` 把 name + description + when_to_use
-   注入 system prompt（每个 skill ~40 token），agent 启动即知道有哪些技能；
-2. 全文：agent 在 kernel 中调用 ``read_skill(name)``，父进程回调把
-   SKILL.md 正文作为 Observation 返回（bridge 模式，与 enable_toolset 同理）；
-3. 资源：skill 声明的 ``requires_toolsets`` 随 read_skill 自动 enable。
+Skills 记录领域知识、推荐流程、常见错误和输出检查。Work 根据任务单中的
+Skill ID 加载正文。``requires_toolsets`` 是兼容旧文档的元数据。
 
 新增 skill = 在 skills/ 下建一个目录、放一个 SKILL.md，无需改任何代码。
 

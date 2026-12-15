@@ -38,13 +38,9 @@ class ContractValidator:
         *,
         method_ids: Iterable[str] = (),
         skill_ids: Iterable[str] = (),
-        toolset_ids: Iterable[str] = (),
-        tool_ids: Iterable[str] = (),
     ) -> None:
         self.method_ids = frozenset(method_ids)
         self.skill_ids = frozenset(skill_ids)
-        self.toolset_ids = frozenset(toolset_ids)
-        self.tool_ids = frozenset(tool_ids)
 
     @staticmethod
     def _check_id(value: str, field: str, errors: list[str]) -> None:
@@ -72,8 +68,6 @@ class ContractValidator:
             errors.append("at least one input_artifact is required")
         if not order.skill_ids:
             errors.append("at least one skill_id is required")
-        if not order.toolset_ids:
-            errors.append("at least one toolset_id is required")
         for artifact in order.input_artifacts:
             self._check_id(artifact.artifact_id, "artifact_id", errors)
             if not artifact.uri.strip():
@@ -81,8 +75,6 @@ class ContractValidator:
         for group, label in (
             (order.method_card_ids, "method_card_ids"),
             (order.skill_ids, "skill_ids"),
-            (order.toolset_ids, "toolset_ids"),
-            (order.allowed_tools, "allowed_tools"),
         ):
             if len(group) != len(set(group)):
                 errors.append(f"{label} contains duplicates")
@@ -95,8 +87,6 @@ class ContractValidator:
         references = (
             (order.method_card_ids, self.method_ids, "methods"),
             (order.skill_ids, self.skill_ids, "skills"),
-            (order.toolset_ids, self.toolset_ids, "toolsets"),
-            (order.allowed_tools, self.tool_ids, "tools"),
         )
         for values, catalog, label in references:
             unknown = self._unknown(values, catalog)

@@ -99,7 +99,7 @@ interpretation. State uncertainty and unresolved information rather than
 silently filling it in.
 
 Make the primary chain computationally concrete. For each substantive step,
-name a suitable tool or package and explain its role, then give a short,
+name a suitable software package and explain its role, then give a short,
 ordered calculation procedure from the stated inputs to the output used by
 the next step. Helpful details include the data representation or count layer,
 filtering or aggregation, the quantity being calculated, a statistical model
@@ -109,12 +109,11 @@ predictor, comparison, and uncertainty estimate rather than only naming a test.
 Prefer one practical implementation per step; offer alternatives when data
 conditions materially change the choice. Explain consequential parameter
 choices or example defaults, leaving unresolved settings conditional on the
-data. Name identifiable software packages rather than broad toolset categories
-or placeholders such as 'reference_mapping_tool'. When an exact callable is
-uncertain, name the package, describe the operation, and flag its API for checking.
+data. Name identifiable software packages and their documented APIs when useful.
+When an exact callable is uncertain, name the package, describe the operation,
+and flag its API for checking.
 Use callable names only when supported by the references or known with confidence.
-Distinguish a suggested external package from a tool documented in the supplied
-references, and do not assume that either is installed or has been executed.
+Treat suggested packages and APIs as requirements to verify before execution.
 Keep the original scientific quantity and inference limits when adding detail:
 spatial coherence alone does not identify temporal persistence or causation.
 These details can be concise prose or structured substeps; adapt their depth
@@ -125,7 +124,7 @@ scientific_object, objective, gaps, refined_hypothesis, analysis_chain,
 required_data, statistical_constraints, alternative_explanations,
 validation_plan, minimal_plan, optional_extensions, assumptions,
 unresolved_items, uncertainty. Each analysis_chain item may contain step_id,
-depends_on, analysis_unit_ids, skill_ids, inputs, method, tools,
+depends_on, analysis_unit_ids, skill_ids, inputs, method, software,
 calculation_steps, estimand,
 expected_output, acceptance_check, and limitations. Natural-language content
 is preferred inside these fields. If a structured response is not appropriate,
@@ -249,7 +248,6 @@ class RefineResourceRetriever:
             "skill_id": spec.name,
             "description": _clip(spec.description, 420),
             "when_to_use": _clip(spec.when_to_use, 420),
-            "requires_toolsets": list(spec.requires_toolsets),
         } for spec in chosen_skills)
         guidance = tuple({
             "skill_id": spec.name,

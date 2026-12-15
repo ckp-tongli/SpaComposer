@@ -22,6 +22,15 @@ def _tuple_of_strings(values: object) -> tuple[str, ...]:
     return tuple(str(value) for value in values)
 
 
+def normalize_work_fields(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Accept historical toolset metadata when it carries no tool restriction."""
+    values = dict(data)
+    values.pop("toolset_ids", None)
+    if _tuple_of_strings(values.pop("allowed_tools", None)):
+        raise ValueError("Legacy allowed_tools is nonempty. Review the task's execution restrictions before migrating it.")
+    return values
+
+
 @dataclass(frozen=True)
 class ArtifactRef:
     """A logical input or output artifact without imposing a storage backend."""
@@ -96,8 +105,6 @@ class WorkOrder:
     input_artifacts: tuple[ArtifactRef, ...]
     method_card_ids: tuple[str, ...]
     skill_ids: tuple[str, ...] = ()
-    toolset_ids: tuple[str, ...] = ()
-    allowed_tools: tuple[str, ...] = ()
     hypothesis: str = ""
     dependencies: tuple[str, ...] = ()
     fixed_parameters: Mapping[str, Any] = field(default_factory=dict)
@@ -112,7 +119,7 @@ class WorkOrder:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "WorkOrder":
-        values = dict(data)
+        values = normalize_work_fields(data)
         values["input_artifacts"] = tuple(
             item if isinstance(item, ArtifactRef) else ArtifactRef.from_dict(item)
             for item in values.get("input_artifacts", ())
@@ -131,8 +138,6 @@ class WorkOrder:
         for name in (
             "method_card_ids",
             "skill_ids",
-            "toolset_ids",
-            "allowed_tools",
             "dependencies",
             "boundaries",
         ):

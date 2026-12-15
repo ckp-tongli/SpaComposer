@@ -9,10 +9,14 @@ description = "Composable scientific planning for spatial and temporal omics"
 requires-python = ">=3.11"
 dependencies = ["openai>=1.0"]
 
+[project.optional-dependencies]
+act = ["openhands-sdk==1.66.0", "openhands-tools==1.66.0"]
+
 [project.scripts]
 spacomposer = "spacomposer.cli:main"
 spacomposer-refine = "spacomposer.refine_cli:main"
 spacomposer-report = "spacomposer.report_cli:main"
+spacomposer-act = "spacomposer.act_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
