@@ -78,6 +78,11 @@ class ExpectedOutput:
         return cls(**dict(data))
 
 
+FINDINGS_OUTPUT = ExpectedOutput(
+    "findings", "markdown", "Concise findings derived from this script's computed results", "findings.md",
+)
+
+
 @dataclass(frozen=True)
 class ExecutionBudget:
     """Bounded resources for one WorkOrder; None delegates to Worker defaults."""
@@ -155,6 +160,7 @@ class ScientificPlan:
     rationale: str = ""
     retrieved_method_ids: tuple[str, ...] = ()
     schema_version: str = SCHEMA_VERSION
+    research_context: Mapping[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

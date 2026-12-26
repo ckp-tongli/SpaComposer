@@ -4,16 +4,21 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 import re
 from time import monotonic
 from typing import Any
 
 from .act_validation import validate_outputs
-from .contracts import ScientificPlan, WorkerReport, WorkOrder
+from .contracts import FINDINGS_OUTPUT, ScientificPlan, WorkerReport, WorkOrder
 from .handoff import execution_validator
-from .skills import load_skills
+from .skills import SkillSpec, load_skills
+
+
+def _skill_context(order: WorkOrder, skills: dict[str, SkillSpec]) -> str:
+    """Send only selected documents, preserving their full text and code blocks."""
+    return json.dumps({key: skills[key].body for key in order.skill_ids}, ensure_ascii=False)
 
 
 class OpenHandsAdapter:
@@ -58,6 +63,9 @@ class OpenHandsAdapter:
         from openhands.sdk.event import ObservationEvent
         from ._openhands_tool import AnalysisObservation, RunAnalysisTool
 
+        # Older plans can provide a supplemental note without changing their acceptance criteria.
+        if not any(o.path == "findings.md" or o.output_id == "findings" for o in order.expected_outputs):
+            order = replace(order, expected_outputs=(*order.expected_outputs, replace(FINDINGS_OUTPUT, required=False)))
         started = monotonic()
         timeout = order.budget.timeout_seconds or 300
         key = os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY")
@@ -73,9 +81,6 @@ class OpenHandsAdapter:
         (directory / "work_order.json").write_text(
             json.dumps(context, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
         )
-        skill_context = {
-            skill_id: self.skills[skill_id].body[:5200] for skill_id in order.skill_ids
-        }
         event_count = 0
         last_observation = ""
         attempt = None
@@ -118,11 +123,19 @@ class OpenHandsAdapter:
             "When the tool reports exit code 0 and 'Output checks passed.', stop making tool calls. "
             "Give a short final response naming the outputs, the main finding, and any material limitation.\n\n"
             "Use the WorkOrder's fixed parameters and acceptance checks. "
-            "Use the linked Thinker plan and Skills as methodological guidance. "
+            "Use the linked plan and Skills as methodological guidance. Some examples use illustrative "
+            "wrapper names. SpaComposer ships no analysis wrappers. Verify the installed public APIs. "
             "When the WorkOrder gives the needed fields and parameters, check the inputs, compute results, "
             "and write all required outputs in the first script. Keep routine data inspection inside that script. "
             "Use a separate inspection call only for a missing detail that prevents implementation. "
             "After resolving it, the next script should write all required outputs. "
+            "In that same script, write a concise UTF-8 findings.md (about 150-300 words) using computed values at runtime. "
+            "Describe the question, comparison, direction, units, sample counts, effect sizes and uncertainty "
+            "where available. Include null or conflicting outcomes, robustness checks actually run, "
+            "important limitations, and supporting output filenames or fields. Report numerical evidence "
+            "behind plots. Label predictions explicitly. Never hard-code expected findings. "
+            "For preparation, report only confirmed data properties and gaps. "
+            "If a comparison cannot be computed, record the blocker and avoid a biological claim. "
             "For figures, favor a simple layout and check that every required group and stratum is plotted "
             "once in its intended panel.\n\n"
             "Read the execution spec from sys.argv[1] and treat inputs as read-only. "
@@ -132,9 +145,11 @@ class OpenHandsAdapter:
             "If a run fails, use the returned error to make the smallest correction within the same scientific "
             "design. Submit a complete script again because each attempt starts in a fresh directory. "
             "If a required input or assumption is missing, explain the specific blocker.\n\n"
+            f"Research context and question\n{plan.user_request}\n\n"
+            f"Data profile\n{json.dumps(plan.research_context.get('data_profile', {}), ensure_ascii=False)}\n\n"
             f"WorkOrder\n{json.dumps(context, ensure_ascii=False, indent=2)}\n\n"
             f"Thinker rationale\n{plan.rationale}\n\n"
-            f"Skill excerpts\n{json.dumps(skill_context, ensure_ascii=False)}"
+            f"Selected Skills\n{_skill_context(order, self.skills)}"
         )
         failure = ""
         try:

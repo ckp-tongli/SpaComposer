@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import Any, Mapping
 
-from .contracts import ScientificPlan, WorkOrder, normalize_work_fields
+from .contracts import ArtifactRef, ScientificPlan, WorkOrder, normalize_work_fields
 from .skills import load_skills
 from .validator import ContractValidator
 
@@ -36,10 +36,32 @@ def bind_plan(
         execution_validator().validate_plan(plan).raise_for_errors()
         return plan
 
+    metadata = payload.get("metadata", {})
+    if isinstance(metadata, Mapping) and metadata.get("plan_mode") == "modular":
+        # The modular Composer already records its input artifacts and Judge
+        # selection. Compile it directly so spacomposer-act can consume the
+        # result without a second hand-written candidate binding.
+        from .compiler import ModularPlanCompiler
+
+        selected = [candidate_id] if candidate_id else None
+        artifacts = None
+        if isinstance(bindings, Mapping) and bindings.get("input_artifacts"):
+            artifacts = tuple(
+                item if isinstance(item, ArtifactRef) else ArtifactRef.from_dict(item)
+                for item in bindings["input_artifacts"]
+            )
+        plan = ModularPlanCompiler().compile(
+            payload,
+            input_artifacts=artifacts,
+            request=request or str(metadata.get("user_request", "")),
+            selected_candidate_ids=selected,
+        )
+        execution_validator().validate_plan(plan).raise_for_errors()
+        return plan
+
     if not candidate_id or not isinstance(bindings, Mapping):
         raise ValueError("A Thinker result requires --candidate and --bindings")
     bindings = normalize_work_fields(bindings)
-    metadata = payload.get("metadata", {})
     selected = metadata.get("judge_result", {}).get("selected_candidates", ())
     if not any(item.get("candidate_id") == candidate_id for item in selected):
         raise ValueError(f"{candidate_id!r} was not selected by the Thinker Judge")
@@ -83,9 +105,13 @@ def bind_plan(
     })
     plan = ScientificPlan(
         run_id=run_id,
-        user_request=request.strip() or objective,
+        user_request=request.strip() or metadata.get("user_request") or objective,
         work_orders=(order,),
         rationale=json.dumps(context, ensure_ascii=False, indent=2),
+        research_context={
+            "original_request": request.strip() or metadata.get("user_request") or objective,
+            "data_profile": metadata.get("data_profile") or {},
+        },
     )
     execution_validator().validate_plan(plan).raise_for_errors()
     return plan
@@ -99,6 +125,8 @@ def resolve_files(plan: ScientificPlan, base: Path) -> ScientificPlan:
     for order in plan.work_orders:
         artifacts = []
         for artifact in order.input_artifacts:
+            if "://" in artifact.uri:
+                raise ValueError(f"Act requires a local path for data artifact {artifact.artifact_id!r}")
             uri = Path(artifact.uri).expanduser()
             path = (base / uri).resolve(strict=True)
             if artifact.kind == "file" and not path.is_file():

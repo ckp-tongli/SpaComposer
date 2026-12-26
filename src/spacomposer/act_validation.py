@@ -34,6 +34,8 @@ def validate_outputs(
             path = output_path(directory, output.path)
             if not path.is_file() or not path.stat().st_size:
                 raise ValueError(f"Missing or empty file {output.path}")
+            if output.path == "findings.md" and not path.read_text(encoding="utf-8-sig").strip():
+                raise ValueError("Empty findings.md")
             outputs[output.output_id] = path
             artifacts.append(ArtifactRef(output.output_id, str(path), output.kind, path.suffix.lstrip("."), "output"))
         except (OSError, ValueError) as exc:

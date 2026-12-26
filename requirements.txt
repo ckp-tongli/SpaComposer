@@ -1,2 +1,2 @@
-openai>=1.0
-pytest>=8.0
+# Development install. Dependencies are declared in pyproject.toml.
+-e .[dev]

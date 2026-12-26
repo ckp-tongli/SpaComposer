@@ -91,3 +91,4 @@ Report peak and region sources, genome build, annotation and FASTA paths, motif 
 - Zhang et al., *Nature Methods* (2024), DOI: `10.1038/s41592-023-02139-9`.
 - Granja et al., *Nature Genetics* (2021), DOI: `10.1038/s41588-021-00790-6`.
 - Stuart et al., *Nature Methods* (2021), DOI: `10.1038/s41592-021-01282-5`.
+- [SnapATAC2 tutorials](https://snapatac2.scverse.org/tutorials/index.html)

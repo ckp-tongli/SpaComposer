@@ -80,3 +80,4 @@ Report fragment sources and checksums, genome build, per-sample cell and fragmen
 
 - Zhang et al., *Nature Methods* (2024), DOI: `10.1038/s41592-023-02139-9`.
 - Fang et al., *Nature Communications* (2021), DOI: `10.1038/s41467-021-21583-9`.
+- [SnapATAC2 tutorials](https://snapatac2.scverse.org/tutorials/index.html)

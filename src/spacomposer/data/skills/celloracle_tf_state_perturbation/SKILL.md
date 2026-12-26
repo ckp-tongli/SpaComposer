@@ -27,67 +27,33 @@ Fit regulatory models for relevant cell states and estimate how a specified tran
 
 ## Reference Code
 
-This scaffold follows the official CellOracle network and perturbation
-tutorials. Replace the base GRN, state columns, and embedding with
-species-matched inputs.
+The [CellOracle license](https://github.com/morris-lab/CellOracle/blob/master/LICENSE)
+restricts use to non-commercial academic purposes. Confirm permission before
+using the package or associated resources. Follow the linked documentation
+for the installed release. This SpaComposer preflight checks the input
+contract before handing data to an authorized installation.
 
 ~~~python
-import celloracle as co
-import scanpy as sc
+def check_oracle_inputs(adata, label, embedding, count_layer, prior_genes):
+    from collections import Counter
+    import numpy as np
 
-adata = sc.read_h5ad("prepared_scRNA.h5ad")
-adata.X = adata.layers["raw_count"].copy()
-base_grn = co.data.load_mouse_scATAC_atlas_base_GRN()
-oracle = co.Oracle()
-oracle.import_anndata_as_raw_count(
-    adata=adata,
-    cluster_column_name="cell_type",
-    embedding_name="X_umap",
-)
-oracle.import_TF_data(TF_info_matrix=base_grn)
-oracle.perform_PCA()
-oracle.knn_imputation(n_pca_dims=50, k=20, balanced=True, b_sight=160)
-links = oracle.get_links(
-    cluster_name_for_GRN_unit="cell_type",
-    alpha=10,
-)
-links.filter_links(p=0.001, weight="coef_abs", threshold_number=200)
-links.get_network_score()
-links.to_hdf5(file_path="celloracle_links.h5")
+    if count_layer not in adata.layers or adata.layers[count_layer].shape != adata.shape:
+        raise ValueError("Expected an observation-aligned counts layer")
+    coords = np.asarray(adata.obsm[embedding])
+    if coords.ndim != 2 or len(coords) != adata.n_obs or not np.isfinite(coords).all():
+        raise ValueError("Check embedding dimensions and missing values")
+    groups = adata.obs[label]
+    if groups.isna().any() or not adata.var_names.is_unique:
+        raise ValueError("Check state labels and gene identifiers")
+    covered = set(prior_genes).intersection(adata.var_names)
+    if not covered:
+        raise ValueError("The prior and expression matrix share no gene identifiers")
+    return {"shared_genes": len(covered), "observations_by_state": dict(Counter(groups))}
 ~~~
 
-Fit state-specific models and simulate a TF perturbation:
-
-~~~python
-oracle.get_cluster_specific_TFdict_from_Links(links_object=links)
-oracle.fit_GRN_for_simulation(alpha=10)
-target_tf = "GATA1"
-oracle.simulate_shift(perturb_condition={target_tf: 0.0})
-oracle.estimate_transition_prob(n_neighbors=200)
-oracle.calculate_embedding_shift(sigma_corr=0.05)
-oracle.to_hdf5("celloracle_perturbation.h5")
-~~~
-
-For a pseudotime-derived comparison, use the documented development module:
-
-~~~python
-from celloracle.applications import Gradient_calculator, Oracle_development_module
-gradient = Gradient_calculator(
-    oracle_object=oracle,
-    pseudotime_key="dpt_pseudotime",
-)
-gradient.calculate_p_mass(smooth=0.8, n_grid=40, n_neighbors=200)
-gradient.calculate_mass_filter(min_mass=0.01)
-gradient.transfer_data_into_grid(
-    args={"method": "polynomial", "n_poly": 3},
-)
-gradient.calculate_gradient()
-development = Oracle_development_module()
-development.load_differentiation_reference_data(gradient_object=gradient)
-~~~
-
-Report support counts and sensitivity to embedding, root, neighborhood, and
-GRN filtering choices alongside any quiver or development-module figure.
+Record the prior's source and terms alongside these diagnostics. Coverage
+alone does not validate the regulatory model.
 
 ## Validation and Interpretation
 

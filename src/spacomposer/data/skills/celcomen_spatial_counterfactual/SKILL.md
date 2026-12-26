@@ -27,90 +27,30 @@ Fit spatial regulation from observed sections and simulate a specified local exp
 
 ## Reference Code
 
-This is a compact adaptation of the official Xenium tutorial. Keep its
-version-specific simulator optimization loop with the execution script.
+The Celcomen package and its tutorial have separate GPL-3.0 terms. See the
+linked notebook for version-specific training and simulation code. The
+following SpaComposer check compares labelled outputs after both runs.
+Use tables with observation IDs as rows and feature IDs as columns.
 
 ~~~python
-import numpy as np
-import scanpy as sc
-import torch
-from scipy.spatial.distance import cdist
-from sklearn.neighbors import kneighbors_graph
+def compare_predictions(reference, scenario, sample_ids):
+    import numpy as np
 
-from celcomen.datareaders.datareader import get_dataset_loaders
-from celcomen.models.celcomen import celcomen
-from celcomen.models.simcomen import simcomen
-from celcomen.training_plan.train import train
-from celcomen.utils.helpers import calc_sphex, normalize_g2g
-
-adata = sc.read_h5ad("cell_resolved_counts.h5ad")
-spatial_key, sample_key = "spatial", "sample"
-hvgs = list(adata.var_names[:1000])  # replace with a declared feature set
-k, distance, seed = 6, 15, 0
-device = "cuda" if torch.cuda.is_available() else "cpu"
-assert spatial_key in adata.obsm and sample_key in adata.obs
-assert np.isfinite(adata.obsm[spatial_key]).all()
-
-dataloader = get_dataset_loaders(
-    "cell_resolved_counts.h5ad",
-    sample_id_name=sample_key,
-    n_neighbors=k,
-    distance=distance,
-    device=device,
-    verbose=False,
-)
-n = len(hvgs)
-model = celcomen(input_dim=n, output_dim=n, n_neighbors=k, seed=seed).to(device)
-g2g = np.random.default_rng(seed).uniform(size=(n, n)).astype("float32")
-g2g = normalize_g2g((g2g + g2g.T) / 2)
-model.set_g2g(torch.from_numpy(g2g).to(device))
-model.set_g2g_intra(torch.from_numpy(g2g).to(device))
-losses = train(200, 0.1, model, dataloader, zmft_scalar=0.1,
-               seed=seed, device=device)
+    if not reference.index.is_unique or not reference.columns.is_unique:
+        raise ValueError("Duplicate observation or feature IDs")
+    if not scenario.index.equals(reference.index) or not scenario.columns.equals(reference.columns):
+        raise ValueError("Align observations and feature order before computing differences")
+    sections = sample_ids.reindex(reference.index)
+    if sections.isna().any():
+        raise ValueError("Missing sample assignments")
+    delta = scenario - reference
+    if not np.isfinite(delta.to_numpy()).all():
+        raise ValueError("Non-finite model output")
+    return delta, delta.groupby(sections, observed=True).mean()
 ~~~
 
-Mark the focal cell and its spatial support explicitly:
-
-~~~python
-target_gene = "GENE_A"
-target_cells = adata.obs.index[adata.obs["cell_type"].eq("focal")][:1]
-target_mask = adata.obs.index.isin(target_cells).to_numpy()
-if target_mask.sum() != 1 or target_gene not in adata.var_names:
-    raise ValueError("Need one target cell and a measured target gene")
-coords = np.asarray(adata.obsm[spatial_key])
-distances = cdist(coords[target_mask], coords)[0]
-adata.obs["perturbed"] = "unperturbed"
-adata.obs.loc[target_mask, "perturbed"] = "perturbed"
-adata.obs.loc[(distances > 0) & (distances < 30), "perturbed"] = "neighbors"
-~~~
-
-Use a separate simulator with the fitted weights. Keep edited input and
-predicted expression in separate layers:
-
-~~~python
-expr = torch.as_tensor(adata[:, hvgs].X.toarray(), dtype=torch.float32)
-norm = torch.sqrt((expr ** 2).sum(1)).reshape(-1, 1)
-base_expr = expr / norm.clamp_min(torch.finfo(expr.dtype).eps)
-edges = kneighbors_graph(coords, k, include_self=False).todense()
-edge_index = torch.from_numpy(np.array(np.where(edges))).long().to(device)
-simulator = simcomen(input_dim=n, output_dim=n, n_neighbors=k, seed=seed)
-simulator.set_g2g(model.conv1.lin.weight.detach().clone())
-simulator.set_g2g_intra(model.lin.weight.detach().clone())
-simulator.set_sphex(
-    torch.from_numpy(calc_sphex(base_expr).detach().cpu().numpy().astype("float32"))
-)
-simulator = simulator.to(device)
-
-# Follow the official notebook's version-matched optimization loop here.
-simulator.eval()
-predicted_expression = simulator.gex.detach().cpu().numpy()
-adata.layers["celcomen_counterfactual"] = predicted_expression
-adata.layers["expr_diff"] = predicted_expression - base_expr.cpu().numpy()
-~~~
-
-The official notebook shows the target edit as a commented example. An
-adapted script must verify that the perturbation was actually encoded before
-interpreting expr_diff.
+Keep the full per-observation result for the planned spatial contrasts.
+A sample-level mean alone cannot establish a local response.
 
 ## Validation and Interpretation
 

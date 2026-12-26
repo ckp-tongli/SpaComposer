@@ -27,118 +27,29 @@ Generate synthetic expression, spatial coordinates, and scenario labels for use 
 
 ## Reference Code
 
-The following templates follow the official scCube API. Confirm the installed
-version and returned table schemas before connecting outputs to another Unit.
-
-### Prepare a reference and generate expression
-
-~~~python
-import pandas as pd
-from scCube import scCube
-
-# The documented CSV layout has genes as rows and cells as columns.
-# Metadata contains Cell and Cell_type columns.
-sc_data = pd.read_csv("reference_expression.csv", index_col=0)
-sc_meta = pd.read_csv("reference_metadata.csv")
-assert sc_meta["Cell"].is_unique
-assert set(sc_meta["Cell"]) == set(sc_data.columns)
-
-model = scCube()
-sc_adata = model.pre_process(
-    sc_data=sc_data,
-    sc_meta=sc_meta,
-    is_normalized=False,
-)
-
-generated_meta, generated_data = model.train_vae_and_generate_cell(
-    sc_adata=sc_adata,
-    celltype_key="Cell_type",
-    cell_key="Cell",
-    target_num={"A": 1000, "B": 1000},
-    batch_size=512,
-    epoch_num=10000,
-    lr=0.0001,
-    hidden_size=128,
-    save_model=True,
-    save_path="models",
-    project_name="reference_v1",
-    used_device="cuda:0",
-)
-~~~
-
-To use a saved VAE, replace the training call with the official loading
-interface:
+The scCube implementation has separate GPL-3.0 terms. Use the linked API
+documentation for release-specific calls. This SpaComposer adapter checks
+the two return orders above and aligns metadata with expression by ID.
+It accepts the documented genes-by-cells CSV convention.
 
 ~~~python
-generated_meta, generated_data = model.load_vae_and_generate_cell(
-    sc_adata=sc_adata,
-    celltype_key="Cell_type",
-    cell_key="Cell",
-    target_num={"A": 1000, "B": 1000},
-    hidden_size=128,
-    load_path="models/reference_v1",
-    used_device="cuda:0",
-)
+def unpack_scenario(pair, *, metadata_first, id_key="Cell", label_key="Cell_type"):
+    metadata, expression = pair if metadata_first else pair[::-1]
+    labels = metadata.set_index(id_key, verify_integrity=True)
+    cells = expression.columns
+    if cells.has_duplicates or cells.hasnans or labels.index.hasnans:
+        raise ValueError("Cell IDs must be present and unique")
+    if not len(cells) or set(cells) != set(labels.index):
+        raise ValueError("Check expression orientation and metadata coverage")
+    aligned = labels.loc[cells]
+    if aligned[label_key].isna().any():
+        raise ValueError("Missing scenario labels")
+    return expression, aligned, aligned[label_key].value_counts().to_dict()
 ~~~
 
-### Generate a controlled spatial scenario
-
-~~~python
-generated_data, generated_meta = model.generate_pattern_random(
-    generate_sc_data=generated_data,
-    generate_sc_meta=generated_meta,
-    celltype_key="Cell_type",
-    set_seed=True,
-    seed=2026,
-    spatial_cell_type=["A", "B"],
-    spatial_dim=2,
-    spatial_size=30,
-    delta=25,
-    lamda=0.75,
-)
-assert len(generated_data) == len(generated_meta)
-assert generated_meta["Cell"].is_unique
-~~~
-
-For a named geometry, use the matching official custom-pattern function and
-preserve all design parameters:
-
-~~~python
-generated_data, generated_meta = model.generate_pattern_custom_cluster(
-    sc_adata=sc_adata,
-    generate_cell_num=2000,
-    celltype_key="Cell_type",
-    cell_key="Cell",
-    set_seed=True,
-    seed=2026,
-    spatial_size=30,
-    select_celltype=["A", "B"],
-    shape_list=["Circle"],
-    cluster_celltype_list=[["A"]],
-    cluster_purity_list=[[0.9]],
-    infiltration_celltype_list=[["B"]],
-    infiltration_prop_list=[[0.1]],
-    background_celltype=["B"],
-    center_x_list=[15],
-    center_y_list=[15],
-    a_list=[8],
-    b_list=[8],
-    theta_list=[0.0],
-    scale_value_list=[4.8],
-    twist_value_list=[0.5],
-    hidden_size=128,
-    load_path="models/reference_v1",
-    used_device="cuda:0",
-)
-~~~
-
-Check realized labels, counts, coordinates, and marker distributions before
-claiming a layout-only contrast. Save the scenario settings with the outputs.
-
-~~~python
-generated_meta.to_csv("scenario_01_metadata.csv", index=False)
-generated_data.to_csv("scenario_01_expression.csv")
-~~~
+Pass metadata_first=True for the documented generation pair and False for
+the documented spatial pattern pair. Verify this convention against the
+installed release. Preserve IDs when exporting the aligned table.
 
 ## Validation and Interpretation
 

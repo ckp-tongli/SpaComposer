@@ -84,6 +84,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     payload = json.loads(args.input.read_text(encoding="utf-8-sig"))
+    if isinstance(payload, dict) and payload.get("success") is False:
+        parser.error("The saved plan is incomplete. Check its termination_detail before exporting a report.")
     report = _find_report(payload)
     output = args.output or args.input.with_suffix(".md")
     model_name = None
